@@ -1,7 +1,7 @@
-# Chuẩn bị sandbox Day 16
+# Chuẩn bị lớp Day 16
 
-1. Gửi mỗi học viên hoặc nhóm mã riêng để đặt `LAB_NAME`, AWS account/profile hoặc Google Cloud project, Region và thông tin đăng nhập. Dùng sandbox dành cho lớp. Nếu dùng chung sandbox thì phân quyền giữa các nhóm qua IAM. Script dùng biên nhận trong checkout để chặn va chạm tên vô ý.
-2. Với AWS CLI, cấp quyền tạo, cập nhật, xem và xóa stack của nhóm. Nếu lớp cấp CloudFormation service role, giới hạn role được truyền bằng `iam:PassRole`. Danh tính đẩy image cần quyền ECR của lab và `ecr:GetAuthorizationToken`. Cấp quyền để kiểm tra ECS, EC2 và CloudWatch, cùng quyền quản lý SSM Parameter Store theo prefix của nhóm. Đối với Terraform, phiên triển khai cần quyền tạo, xem và dọn các tài nguyên trong [cấu hình AWS](aws/terraform/main.tf), bao gồm IAM execution role và ECS service-linked role khi sandbox chưa có.
-3. Với Google Cloud, bật trước Artifact Registry, Cloud Run, IAM và Secret Manager, sau đó dùng `GCP_ENABLE_APIS=0` với CLI. Cấp quyền quản lý repo, service, service account và secret trong sandbox, quyền sử dụng runtime service account, đọc log và gọi Cloud Run. Runtime service account nhận quyền đọc secret của lab. Xem [cấu hình Google Cloud](gcp/terraform/main.tf).
-4. Trước buổi lab, clone mới và dùng chính phiên đăng nhập cấp cho học viên để chạy `deploy`, `verify`, `logs` và `destroy` hoặc cặp Terraform tương ứng. Xác nhận smoke test, `chat_ok` và `cleanup_ok`. Nếu sandbox báo thiếu quyền, tra thao tác cụ thể bị từ chối rồi cập nhật quyền của sandbox.
-5. Nếu học viên mất checkout hoặc cần dọn một bản CLI cũ chưa có biên nhận, xác nhận nhóm và tài nguyên trong cloud console trước khi xóa. Lưu state trong máy đến khi xử lý xong sự cố.
+1. Lab làm cá nhân. Mỗi học viên dùng AWS account hoặc Google Cloud project của chính mình và tự trả chi phí. Lớp không cấp tài khoản, quyền hay secret.
+2. Báo trước cho học viên: cần bật billing, chuẩn bị key LLM, và bắt buộc thu hồi tài nguyên cùng secret sau lab. Xem [SETUP.md](SETUP.md).
+3. Trước buổi lab, clone mới và dùng một tài khoản cá nhân để chạy `create-secret` (AWS), `deploy`, `verify`, `logs` và `destroy` hoặc cặp Terraform tương ứng. Xác nhận smoke test, `chat_ok`, `cleanup_ok` và xóa được secret đã tạo.
+4. Khi học viên báo thiếu quyền, tra thao tác cụ thể bị từ chối và hướng dẫn học viên bổ sung quyền trong tài khoản của họ. Tài nguyên cần quyền xem trong [cấu hình AWS](aws/terraform/main.tf) và [cấu hình Google Cloud](gcp/terraform/main.tf).
+5. Nếu học viên mất checkout hoặc cần dọn một bản CLI cũ chưa có biên nhận, hướng dẫn học viên xác nhận tài nguyên trong cloud console của họ trước khi xóa.

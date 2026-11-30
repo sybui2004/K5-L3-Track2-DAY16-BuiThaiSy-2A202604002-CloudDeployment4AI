@@ -12,9 +12,11 @@
 | Google Cloud | Terraform | `./gcp/lab.sh deploy-tf v1` | `./gcp/lab.sh destroy-tf` |
 | Google Cloud | CLI | `./gcp/lab.sh deploy v1` | `./gcp/lab.sh destroy` |
 
-Với Terraform, dùng `destroy-tf` để script chạy `terraform destroy` với đúng state của lượt deploy. Giữ nguyên thư mục clone, `.states/`, `LAB_NAME`, Region và AWS account hoặc Google Cloud project. Chờ dòng `cleanup_ok lab=...` rồi lưu làm bằng chứng. Nếu lệnh báo lỗi, kiểm tra tài nguyên còn lại trong Console và nhờ trợ giảng nếu cần. Nếu tự tạo AWS Secrets Manager secret riêng cho lab, [thu hồi secret đó theo hướng dẫn AWS](aws/README.md#5-dọn-tài-nguyên).
+Với Terraform, dùng `destroy-tf` để script chạy `terraform destroy` với đúng state của lượt deploy. Giữ nguyên thư mục clone, `.states/`, `LAB_NAME`, Region và AWS account hoặc Google Cloud project. Chờ dòng `cleanup_ok lab=...` rồi lưu làm bằng chứng. Nếu lệnh báo lỗi, kiểm tra tài nguyên còn lại trong Console và nhờ trợ giảng hướng dẫn nếu cần. Với AWS, xóa thêm [secret bạn đã tự tạo](aws/README.md#5-dọn-tài-nguyên) vì lệnh destroy không xóa nó.
 
-**L3/L4 · Giai đoạn 2 · Track 2**
+**L3/L4 · Giai đoạn 2 · Track 2 · Bài cá nhân**
+
+Mỗi học viên tự làm trọn lab trên tài khoản cloud của chính mình, tự trả chi phí phát sinh và nộp báo cáo riêng. Lớp không cấp sẵn secret: bạn tự tạo secret trong secret manager từ key LLM của mình. Trên AWS, chạy `create-secret` trước khi deploy. Trên Google Cloud, lượt deploy của bạn tạo secret trong Secret Manager.
 
 Dùng chatbot có sẵn để build image, triển khai lên cloud và theo dõi một request thật từ API đến log. AWS là ví dụ chính. Google Cloud là lựa chọn thay thế.
 
@@ -35,9 +37,10 @@ Dùng chatbot có sẵn để build image, triển khai lên cloud và theo dõi
 
 ## Bắt đầu nhanh
 
-Ví dụ dùng AWS Terraform. Cấu hình `.env` và [đăng nhập AWS sandbox cho Terraform](GUIDE.md#aws-identity-center) trước, sau đó chạy từ gốc repo trong cùng terminal.
+Ví dụ dùng AWS Terraform. Cấu hình `.env` và [đăng nhập AWS và đặt `LAB_NAME`](GUIDE.md#aws-identity-center) trước, sau đó chạy từ gốc repo trong cùng terminal.
 
 ```bash
+export AWS_LLM_SECRET_ARN="$(./aws/lab.sh create-secret)"
 ./aws/lab.sh deploy-tf v1
 ./aws/lab.sh verify
 ./aws/lab.sh logs

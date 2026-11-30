@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-LAB = "day16-test-group"
+LAB = "day16-test-student"
 OWNER = "a" * 32
 AWS_ACCOUNT = "123456789012"
 PROJECT = "test-day16-project"
@@ -25,7 +25,7 @@ if "get-caller-identity" in args:
     print("123456789012")
 elif "describe-stacks" in args:
     if mode == "missing":
-        print("An error occurred (ValidationError): Stack with id day16-test-group does not exist", file=sys.stderr)
+        print("An error occurred (ValidationError): Stack with id day16-test-student does not exist", file=sys.stderr)
         sys.exit(1)
     print("b" * 32)
 elif "describe-parameters" in args:
@@ -40,7 +40,7 @@ elif "describe" in args:
         print(("day16-owner:" if "service-accounts" in args else "") + "a" * 32)
     else:
         if "services" in args:
-            print("ERROR: (gcloud.run.services.describe) Cannot find service [day16-test-group]", file=sys.stderr)
+            print("ERROR: (gcloud.run.services.describe) Cannot find service [day16-test-student]", file=sys.stderr)
         else:
             print("ERROR: (gcloud.artifacts.repositories.describe) NOT_FOUND: Requested entity was not found.", file=sys.stderr)
         sys.exit(1)
@@ -52,9 +52,9 @@ class CleanupTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        for subdirectory in ("aws", "gcp", "scripts", "bin"):
+        for subdirectory in ("aws", "gcp", "app", "scripts", "bin"):
             (self.root / subdirectory).mkdir()
-        for filename in ("aws/lab.sh", "gcp/lab.sh", "scripts/lab_state.sh"):
+        for filename in ("aws/lab.sh", "gcp/lab.sh", "scripts/lab_state.sh", "app/read_key.py"):
             shutil.copy2(ROOT / filename, self.root / filename)
         for tool in ("aws", "gcloud"):
             mock = self.root / "bin" / tool
@@ -74,6 +74,8 @@ class CleanupTests(unittest.TestCase):
             MOCK_LOG=str(self.log),
             MOCK_MODE=mode,
         )
+        for variable in ("AWS_LLM_SECRET_ARN", "AWS_OPENROUTER_SECRET_ARN", "LLM_PROVIDER", "LLM_MODEL"):
+            env.pop(variable, None)
         return subprocess.run(
             ["bash", str(self.root / cloud / "lab.sh"), action],
             env=env, capture_output=True, text=True, check=False,
@@ -93,6 +95,14 @@ class CleanupTests(unittest.TestCase):
         self.assertNotIn("cleanup_ok", result.stdout)
         self.assertNotIn(" delete", self.log.read_text() if self.log.exists() else "")
 
+    def test_aws_deploy_requires_student_secret(self):
+        for action in ("deploy", "deploy-tf"):
+            with self.subTest(action=action):
+                result = self.run_lab("aws", action)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("create-secret", result.stderr)
+                self.assertFalse(self.log.exists())
+
     def test_terraform_cleanup_requires_original_state(self):
         for cloud in ("aws", "gcp"):
             with self.subTest(cloud=cloud):
@@ -103,7 +113,7 @@ class CleanupTests(unittest.TestCase):
             with self.subTest(cloud=cloud):
                 self.reject_cleanup(self.run_lab(cloud, "destroy"), "No CLI lab receipt")
 
-    def test_other_groups_resources_are_not_deleted(self):
+    def test_other_runs_resources_are_not_deleted(self):
         for cloud in ("aws", "gcp"):
             with self.subTest(cloud=cloud):
                 self.save_receipt(cloud)

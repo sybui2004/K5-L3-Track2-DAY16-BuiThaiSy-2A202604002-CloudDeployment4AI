@@ -5,6 +5,8 @@
 
 ## Tệp nộp
 
+Đây là bài cá nhân: mỗi học viên nộp báo cáo từ lượt chạy của chính mình.
+
 Tạo `submission/REPORT.md` từ [REPORT_TEMPLATE.md](REPORT_TEMPLATE.md). Nếu chưa có báo cáo, chạy từ thư mục gốc.
 
 ```bash
@@ -20,7 +22,7 @@ cp -n REPORT_TEMPLATE.md submission/REPORT.md
 | Deploy và verify | Dòng xác nhận deploy, image digest và kết quả `DAY16_SMOKE` |
 | Log | Dòng `chat_ok` khớp `request_id` và release |
 | Nhận xét | Danh tính deploy, runtime, luồng request và secret |
-| Cleanup | Lệnh đã dùng, tên lab và bằng chứng hoàn tất |
+| Cleanup | Lệnh đã dùng, tên lab, bằng chứng hoàn tất và (AWS) kết quả xóa secret |
 | L4 tự chọn | Kết quả `v1 → v2 → v1` nếu có |
 
 ## Tự kiểm trước khi nộp

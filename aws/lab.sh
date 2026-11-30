@@ -10,7 +10,7 @@ name=${LAB_NAME:?Set LAB_NAME to a unique day16- name.}
 action=${1:-}
 release=${2:-v1}
 env_file=${ENV_FILE:-$root/.env}
-external_key_arn=${AWS_LLM_SECRET_ARN:-}
+key_arn=${AWS_LLM_SECRET_ARN:-}
 key_input=''
 
 [[ $name =~ ^day16-[a-z0-9][a-z0-9-]{0,23}$ ]] || { echo "Invalid LAB_NAME." >&2; exit 2; }
@@ -20,9 +20,14 @@ key_input=''
 if [[ $action == deploy || $action == deploy-tf || $action == create-secret ]]; then
   settings=$(python3 "$root/app/read_key.py" "$env_file" --settings)
   read -r provider model <<< "$settings"
-  if [[ $provider == openrouter && -z $external_key_arn ]]; then
-    external_key_arn=${AWS_OPENROUTER_SECRET_ARN:-}
+  if [[ $provider == openrouter && -z $key_arn ]]; then
+    key_arn=${AWS_OPENROUTER_SECRET_ARN:-}
   fi
+fi
+
+if [[ ($action == deploy || $action == deploy-tf) && $key_arn != arn:*:secretsmanager:* ]]; then
+  echo "Create your own secret first: export AWS_LLM_SECRET_ARN=\"\$(./aws/lab.sh create-secret)\"" >&2
+  exit 2
 fi
 
 aw() {
@@ -73,11 +78,6 @@ apply_stack() {
     "${role_flags[@]+"${role_flags[@]}"}" --parameter-overrides "StudentCidr=$student_cidr" "$@"
 }
 
-parameter_arn() {
-  aw ssm describe-parameters --parameter-filters "Key=Name,Option=Equals,Values=$1" \
-    --query 'Parameters[0].ARN' --output text
-}
-
 image_digest() {
   local repository=$1 registry current
   registry=${repository%%/*}
@@ -92,29 +92,6 @@ image_digest() {
   fi
   [[ $current =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "Could not determine ECR image digest." >&2; exit 1; }
   printf '%s\n' "$current"
-}
-
-runtime_key_arn() {
-  if [[ -n $external_key_arn ]]; then
-    printf '%s\n' "$external_key_arn"
-    return
-  fi
-
-  local arn parameter="$parameter_root/llm-api-key/$provider"
-  arn=$(parameter_arn "$parameter") || return
-  if [[ $arn == None ]]; then
-    umask 077
-    key_input=$(mktemp)
-    trap 'rm -f "$key_input"' EXIT
-    python3 "$root/app/read_key.py" "$env_file" |
-      python3 -c 'import json,sys; json.dump({"Name":sys.argv[1],"Value":sys.stdin.read(),"Type":"SecureString","Tags":[{"Key":"course","Value":"day16"}]}, sys.stdout)' \
-        "$parameter" > "$key_input" || return
-    aw ssm put-parameter --cli-input-json "file://$key_input" --output text >/dev/null || return
-    arn=$(parameter_arn "$parameter") || return
-  fi
-
-  [[ $arn == arn:* ]] || { echo "Could not determine runtime key ARN." >&2; exit 1; }
-  printf '%s\n' "$arn"
 }
 
 remove_lab_parameters() {
@@ -134,7 +111,7 @@ remove_lab_parameters() {
 }
 
 deploy() {
-  local student_cidr repository digest key_arn key_store state
+  local student_cidr repository digest state
   student_cidr=${STUDENT_CIDR:?Set STUDENT_CIDR to your public IPv4 followed by /32.}
 
   load_cli_state
@@ -145,20 +122,15 @@ deploy() {
   repository=$(stack_output RepositoryUri)
   [[ $repository != None && -n $repository ]] || { echo "The lab stack has no ECR output. Check the CloudFormation stack events." >&2; return 1; }
   digest=$(image_digest "$repository")
-  key_arn=$(runtime_key_arn)
-  key_store=ssm
-  if [[ $key_arn == arn:*:secretsmanager:* ]]; then
-    key_store=secretsmanager
-  fi
 
-  apply_stack "ImageDigest=$digest" "KeyStore=$key_store" "KeyArn=$key_arn" \
+  apply_stack "ImageDigest=$digest" "KeyStore=secretsmanager" "KeyArn=$key_arn" \
     "Release=$release" "LlmProvider=$provider" "LlmModel=$model"
   aw ecs wait services-stable --cluster "$name" --services chatbot
   printf 'Deployed %s (%s). Run aws/lab.sh endpoint to get the task URL.\n' "$release" "$digest"
 }
 
 terraform_lab() {
-  local account state repository digest key_arn lineage
+  local account state repository digest lineage
   account=$(aw sts get-caller-identity --query Account --output text)
   [[ $account =~ ^[0-9]{12}$ ]] || { echo "Could not identify the AWS account." >&2; return 1; }
   state="$root/aws/terraform/.states/$account/$region/$name.tfstate"
@@ -191,17 +163,11 @@ terraform_lab() {
 
   if [[ ! -s $state ]] ||
     ! repository=$(terraform -chdir="$root/aws/terraform" output -state="$state" -json repository_url 2>/dev/null | jq -er 'strings | select(length>0)'); then
-    if [[ -z $external_key_arn ]]; then
-      python3 "$root/app/read_key.py" "$env_file" >/dev/null
-    fi
     TF_VAR_deployment=null terraform -chdir="$root/aws/terraform" apply \
       -state="$state" -auto-approve -input=false -no-color
     repository=$(terraform -chdir="$root/aws/terraform" output -state="$state" -raw repository_url)
   fi
   digest=$(image_digest "$repository")
-  lineage=$(jq -er '.lineage | strings | select(test("^[0-9a-f-]{36}$"))' "$state")
-  parameter_root="/day16/terraform/$name/$lineage"
-  key_arn=$(runtime_key_arn)
   TF_VAR_deployment=$(jq -nc --arg digest "$digest" --arg key "$key_arn" --arg release "$release" \
     '{image_digest:$digest,key_arn:$key,release:$release}')
   export TF_VAR_deployment

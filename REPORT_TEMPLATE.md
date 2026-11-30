@@ -4,6 +4,7 @@
 
 | Trường | Giá trị |
 | --- | --- |
+| Họ tên và MSSV | |
 | Cloud và cách triển khai | |
 | Tên lab và Region | |
 | Release, provider và model | |
@@ -23,7 +24,7 @@ Ghi ngắn gọn ai deploy, runtime dùng danh tính nào, request tới contain
 
 ## Dọn tài nguyên
 
-Ghi lệnh, tên lab và bằng chứng hoàn tất.
+Ghi lệnh, tên lab và bằng chứng hoàn tất. Với AWS, thêm kết quả xóa secret bạn đã tạo.
 
 ## Phần tự chọn hoặc lỗi còn gặp
 

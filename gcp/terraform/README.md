@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **Sau khi lưu bằng chứng, chạy `./gcp/lab.sh destroy-tf` từ gốc repo**, kể cả nếu deploy lỗi hoặc dừng sớm. Script gọi `terraform destroy` với state của lab. Giữ cùng checkout, `.states/`, project, Region và `LAB_NAME` cho đến khi thấy `cleanup_ok lab=...`.
 
-Chuẩn bị project sandbox có billing, Docker, Terraform, jq và `LLM_API_KEY` theo hướng dẫn setup. [SETUP.md](../../SETUP.md)
+Chuẩn bị project của bạn đã bật billing, Docker, Terraform, jq và `LLM_API_KEY` theo hướng dẫn setup. [SETUP.md](../../SETUP.md)
 
 ## Chạy trọn lab
 
@@ -23,7 +23,11 @@ Lưu kết quả kiểm tra và log, rồi thu hồi tài nguyên.
 
 `deploy-tf` dùng phiên gcloud đang hoạt động để chạy Terraform. Script tạo Artifact Registry, service account và Secret Manager, build và push image, thêm key từ `.env` rồi triển khai Cloud Run bằng digest của image.
 
-Project cần bật Artifact Registry, Cloud Run, IAM và Secret Manager. Nếu được phép tự bật API, chạy `TF_VAR_enable_project_services=true ./gcp/lab.sh deploy-tf v1`. Các API cấp project vẫn được bật sau khi dọn lab.
+Project cần bật các API sau. Chạy một lần trước khi deploy; các API vẫn được bật sau khi dọn lab.
+
+```bash
+gcloud services enable artifactregistry.googleapis.com run.googleapis.com iam.googleapis.com secretmanager.googleapis.com --project "$GCP_PROJECT"
+```
 
 `verify` gọi trực tiếp `/ready`, `/version` và `/chat` bằng ID token của phiên gcloud. Người gọi cần quyền Cloud Run Invoker trên service. Dùng `request_id` để tìm dòng `chat_ok` trước khi dọn lab.
 

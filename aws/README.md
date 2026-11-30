@@ -1,7 +1,7 @@
 # Hướng dẫn AWS · ECS trên Fargate
 
 > [!IMPORTANT]
-> **Sau khi lưu bằng chứng, chạy `./aws/lab.sh destroy` từ gốc repo**, kể cả nếu deploy lỗi hoặc dừng sớm. Giữ cùng checkout, AWS account, Region và `LAB_NAME`, rồi kiểm tra dòng `cleanup_ok lab=...`. Xem [bước dọn tài nguyên](#5-dọn-tài-nguyên) nếu đã tự tạo Secrets Manager secret cho lab.
+> **Sau khi lưu bằng chứng, chạy `./aws/lab.sh destroy` từ gốc repo**, kể cả nếu deploy lỗi hoặc dừng sớm. Giữ cùng checkout, AWS account, Region và `LAB_NAME`, rồi kiểm tra dòng `cleanup_ok lab=...`. Sau đó xóa secret bạn đã tự tạo theo [bước dọn tài nguyên](#5-dọn-tài-nguyên).
 
 [Hướng dẫn Console và xác thực CLI](../output/pdf/day16-cloud-console-cli.pdf) · [Nhánh Terraform tự chọn](terraform/README.md)
 
@@ -9,18 +9,18 @@ Docker image đi vào ECR. ECS chạy một task Fargate trong VPC của lab. Ta
 
 ## 1. Kiểm tra danh tính và phạm vi lab
 
-Dùng phiên đăng nhập AWS được lớp cấp. Nếu lớp dùng IAM Identity Center, cấu hình profile bằng `aws configure sso` và đăng nhập bằng `aws sso login --profile TEN_PROFILE` trước khi chạy. Chọn AWS account sandbox, Region và tên lab riêng của nhóm.
+Dùng AWS account của chính bạn, đăng nhập theo [hướng dẫn xác thực](../GUIDE.md#aws-identity-center). Chọn Region và tên lab. Thay `<MSSV>` bằng mã số học viên, viết thường.
 
 ```bash
-export AWS_PROFILE=day16-sandbox  # Bỏ dòng này nếu dùng credential mặc định.
+export AWS_PROFILE=day16  # Bỏ dòng này nếu dùng credential mặc định.
 export AWS_REGION=us-east-1
 aws sts get-caller-identity
 
-export LAB_NAME="day16-<MA_NHOM>"
+export LAB_NAME="day16-<MSSV>"
 export STUDENT_CIDR="$(curl -4fsS https://checkip.amazonaws.com)/32"
 ```
 
-Danh tính triển khai cần quyền CloudFormation và các quyền tạo tài nguyên lab tương ứng. Nếu lớp cấp CloudFormation service role, đặt `AWS_CLOUDFORMATION_ROLE_ARN` để dùng role đó. Đọc template để xác định tài nguyên giảng viên cần cấp trước và phạm vi `iam:PassRole` cần thiết.
+Danh tính triển khai cần quyền CloudFormation và quyền tạo các tài nguyên trong template, gồm IAM execution role. Đọc template để biết lab sẽ tạo gì trong account của bạn.
 
 ## 2. Đọc IAM và đường mạng
 
@@ -32,9 +32,22 @@ Mở [infra.yaml](infra.yaml) và xác định các phần sau.
 
 Endpoint HTTP của lab giới hạn theo IP và chỉ dùng dữ liệu mẫu. Khi task được thay thế, lấy URL mới bằng lệnh `endpoint`.
 
-## 3. Build, push và triển khai
+## 3. Tự tạo secret, rồi triển khai
 
-Từ thư mục gốc của repo, chạy:
+Lớp không cấp sẵn secret. Mỗi học viên tự tạo một AWS Secrets Manager secret chứa key LLM của mình, trong cùng account và Region với lab. Điền `LLM_API_KEY` trong `.env`, rồi chạy từ thư mục gốc của repo:
+
+```bash
+export AWS_LLM_SECRET_ARN="$(./aws/lab.sh create-secret)"
+echo "$AWS_LLM_SECRET_ARN"
+```
+
+Secret có tên `day16/$LAB_NAME/llm-api-key/<provider>`. Lệnh chỉ in ARN, không in giá trị key. Bước này chạy một lần và áp dụng cho cả nhánh CLI lẫn Terraform. `deploy` và `deploy-tf` dừng lại nếu thiếu ARN. Khi mở terminal mới, lấy lại ARN (thay `<provider>` bằng giá trị `LLM_PROVIDER`):
+
+```bash
+export AWS_LLM_SECRET_ARN="$(aws secretsmanager describe-secret --region "$AWS_REGION" --secret-id "day16/$LAB_NAME/llm-api-key/<provider>" --query ARN --output text)"
+```
+
+Sau đó triển khai:
 
 ```bash
 ./aws/lab.sh deploy v1
@@ -54,18 +67,11 @@ curl -fsS "$BASE_URL/chat" -H 'Content-Type: application/json' \
 
 Lần chạy đầu tạo VPC, IAM, ECR, ECS cluster và CloudWatch log group. Script sau đó push image, đọc digest từ ECR và cập nhật stack với task definition và service. ECR dùng tag bất biến. Dùng release mới khi thay đổi code. Triển khai `v2` rồi chạy lại `deploy v1` để chuyển service về image digest của bản đầu và gọi lại `/version`.
 
-Mặc định script lấy key từ `.env` hoặc môi trường shell và ghi vào SSM Parameter Store dưới dạng `SecureString`. Ở thời điểm khởi động, ECS inject key qua trường `Secrets` của task definition.
+Ở thời điểm khởi động, ECS đọc secret theo ARN và inject key qua trường `Secrets` của task definition. Execution role chỉ được đọc đúng ARN đó.
 
-## 4. Tuỳ chọn AWS Secrets Manager
+## 4. Đổi key hoặc dùng KMS riêng
 
-Tạo secret riêng của nhóm một lần, hoặc dùng ARN của secret đã được cấp trong cùng account và Region. Ví dụ tạo một secret chứa đúng giá trị key:
-
-```bash
-export AWS_LLM_SECRET_ARN="$(./aws/lab.sh create-secret)"
-./aws/lab.sh deploy v1
-```
-
-Nếu dùng khóa KMS do nhóm tự quản lý, cấp thêm `kms:Decrypt` trên đúng khóa cho execution role trước khi deploy. Khi giá trị secret đổi, khởi động task mới để ECS đọc phiên bản mới.
+Khi đổi key, cập nhật giá trị secret trong Secrets Manager rồi khởi động task mới để ECS đọc phiên bản mới. Nếu bạn mã hóa secret bằng khóa KMS tự quản lý, cấp thêm `kms:Decrypt` trên đúng khóa cho execution role trước khi deploy.
 
 ## 5. Dọn tài nguyên
 
@@ -73,6 +79,14 @@ Nếu dùng khóa KMS do nhóm tự quản lý, cấp thêm `kms:Decrypt` trên 
 ./aws/lab.sh destroy
 ```
 
-Lệnh chờ xóa stack, gồm ECS, ECR images, log group và VPC, rồi thu hồi Parameter Store do solution tạo. Nếu đã tự tạo AWS Secrets Manager secret cho bài lab, dùng `aws secretsmanager delete-secret --region "$AWS_REGION" --secret-id "$AWS_LLM_SECRET_ARN"` để lên lịch xóa đúng secret đó. Fargate, public IPv4, ECR, CloudWatch và provider LLM có thể phát sinh chi phí trong quá trình chạy bài.
+Lệnh chờ xóa stack, gồm ECS, ECR images, log group và VPC, nhưng không xóa secret bạn tự tạo. Lên lịch xóa đúng secret đó và lưu đầu ra có `DeletionDate` làm bằng chứng:
 
-Tài liệu [AWS CLI và Fargate](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ECS_AWSCLI_Fargate.html) · [ECS task execution role](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_execution_IAM_role.html) · [Inject giá trị từ Parameter Store](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/secrets-envvar-ssm-paramstore.html)
+```bash
+aws secretsmanager delete-secret --region "$AWS_REGION" --secret-id "$AWS_LLM_SECRET_ARN"
+```
+
+Secret chờ xóa vẫn giữ tên. Nếu cần chạy lại lab với cùng tên trong thời gian này, dùng `aws secretsmanager restore-secret` với cùng `--region` và `--secret-id`, hoặc chọn `LAB_NAME` khác.
+
+Fargate, public IPv4, ECR, CloudWatch và provider LLM có thể phát sinh chi phí trong quá trình chạy bài.
+
+Tài liệu [AWS CLI và Fargate](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ECS_AWSCLI_Fargate.html) · [ECS task execution role](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_execution_IAM_role.html) · [Inject secret từ Secrets Manager](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/secrets-envvar-secrets-manager.html)

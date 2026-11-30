@@ -3,7 +3,15 @@
 > [!IMPORTANT]
 > **Chuẩn bị luôn bước thu hồi tài nguyên.** Từ lúc deploy đến khi dọn xong, giữ cùng thư mục clone, `.states/`, `LAB_NAME`, Region và account hoặc project. Ghi lại [lệnh dọn đúng nhánh](README.md) để chạy sau khi lưu bằng chứng, kể cả nếu deploy lỗi hoặc dừng sớm.
 
-Chạy lệnh từ thư mục gốc của lab. Cần Bash, Docker đang chạy với Buildx, Python 3.9+, curl và CLI của cloud đã chọn. Cài thêm Terraform 1.9+ và jq khi đi theo nhánh Terraform. Dùng sandbox do lớp cấp và đặt `LAB_NAME` từ mã riêng được cấp. Tên bắt đầu bằng `day16-`, tối đa 30 ký tự thường, số hoặc dấu gạch ngang và kết thúc bằng chữ hoặc số. Dùng tên khác cho mỗi nhánh deploy.
+Chạy lệnh từ thư mục gốc của lab. Cần Bash, Docker đang chạy với Buildx, Python 3.9+, curl và CLI của cloud đã chọn. Cài thêm Terraform 1.9+ và jq khi đi theo nhánh Terraform. Dùng tài khoản cloud của chính bạn và đặt `LAB_NAME` theo mã số học viên của bạn, ví dụ `day16-<MSSV>`. Tên bắt đầu bằng `day16-`, tối đa 30 ký tự thường, số hoặc dấu gạch ngang và kết thúc bằng chữ hoặc số. Dùng tên khác cho mỗi nhánh deploy.
+
+## Tài khoản cloud của bạn
+
+Lớp không cấp tài khoản cloud. Bạn dùng AWS account hoặc Google Cloud project của chính mình và tự trả chi phí phát sinh.
+
+- Bật billing và đặt cảnh báo ngân sách trước khi deploy.
+- AWS: đăng nhập bằng IAM user hoặc IAM Identity Center có đủ quyền tạo tài nguyên lab (account cá nhân có thể dùng `AdministratorAccess`). Không tạo access key cho root user.
+- Google Cloud: dùng tài khoản có vai trò Owner trên project của bạn.
 
 ## Chọn provider và model
 
@@ -32,7 +40,7 @@ python3 app/read_key.py .env --settings
 python3 app/read_key.py .env >/dev/null && printf 'LLM key configured\n'
 ```
 
-Giữ `.env` trên máy cá nhân. Script đưa key vào secret runtime dưới tên `LLM_API_KEY`. Các biến shell cùng tên ghi đè cấu hình trong `.env`. Khi nâng cấp một lab đã có tag image từ bản trước, deploy bằng tag mới để build image hỗ trợ các biến này.
+Giữ `.env` trên máy cá nhân. Lớp không cấp secret: key được lưu vào secret manager của chính bạn ([AWS](aws/README.md#3-tự-tạo-secret-rồi-triển-khai) tạo bằng `create-secret`, Google Cloud tạo khi deploy) và vào container dưới tên `LLM_API_KEY`. Các biến shell cùng tên ghi đè cấu hình trong `.env`. Khi nâng cấp một lab đã có tag image từ bản trước, deploy bằng tag mới để build image hỗ trợ các biến này.
 
 ## Đăng nhập cloud
 

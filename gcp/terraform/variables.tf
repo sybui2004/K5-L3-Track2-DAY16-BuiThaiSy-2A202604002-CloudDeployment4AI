@@ -1,5 +1,5 @@
 variable "project_id" {
-  description = "Google Cloud sandbox project with billing enabled."
+  description = "Your own Google Cloud project with billing enabled."
   type        = string
 }
 
