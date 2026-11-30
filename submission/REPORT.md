@@ -10,20 +10,18 @@
 | Release, provider và model | `v1` · `deepseek` · `deepseek-flash` |
 | Image digest | `sha256:043e6a85650570fe6551c996b69d1e3ebf1425b815133f598e88b4939784ddf7` |
 
-Số AWS account trong các ARN bên dưới được thay bằng `<account-id>`.
-
 ## Deploy và kiểm chứng API
 
 Tự tạo secret chứa key LLM trong AWS Secrets Manager trước khi deploy (`export AWS_LLM_SECRET_ARN="$(./aws/lab.sh create-secret)"`):
 
 ```text
-arn:aws:secretsmanager:ap-southeast-1:<account-id>:secret:day16/day16-2a202604002-tf/llm-api-key/deepseek-e1WOeN
+arn:aws:secretsmanager:ap-southeast-1:278029335082:secret:day16/day16-2a202604002-tf/llm-api-key/deepseek-e1WOeN
 ```
 
 Dòng xác nhận deploy:
 
 ```text
-task_definition = "arn:aws:ecs:ap-southeast-1:<account-id>:task-definition/day16-2a202604002-tf:1"
+task_definition = "arn:aws:ecs:ap-southeast-1:278029335082:task-definition/day16-2a202604002-tf:1"
 Deployed v1 (sha256:043e6a85650570fe6551c996b69d1e3ebf1425b815133f598e88b4939784ddf7). Run aws/lab.sh endpoint to get the task URL.
 ```
 
@@ -47,7 +45,7 @@ Release: `v1` · `tool_calls`: `2` · `latency_ms`: `2695` · `request_id` `7cd7
 
 - **Danh tính deploy:** IAM user `AdminUser` trong AWS account cá nhân của học viên (profile AWS CLI `day16-sandbox`), không phải root user. Danh tính này chạy `lab.sh` và Terraform trên máy local, tạo secret trong Secrets Manager, VPC, security group, ECR, ECS cluster/service, IAM execution role và CloudWatch log group, rồi push image lên ECR. Nó chỉ dùng lúc triển khai và không gắn vào container.
 - **Danh tính runtime:** ECS task chạy bằng IAM role `day16-2a202604002-tf-execution`. Role này chỉ tin `ecs-tasks.amazonaws.com` trong đúng account (điều kiện `aws:SourceAccount`). Quyền gồm: kéo image từ đúng ECR repo của lab (`ecr:GetAuthorizationToken` phải dùng `Resource: *` vì action này không hỗ trợ giới hạn theo resource), ghi log vào log group `/ecs/day16-2a202604002-tf`, và `secretsmanager:GetSecretValue` trên đúng ARN của secret học viên tự tạo. Container không có task role, vì code chatbot không gọi AWS API mà chỉ gọi provider LLM.
-- **Secret:** key LLM nằm trong `.env` trên máy học viên, không có trong image và không có trong Git. Học viên tự tạo secret `day16/day16-2a202604002-tf/llm-api-key/deepseek` trong AWS Secrets Manager bằng `./aws/lab.sh create-secret`. Lệnh này chỉ in ARN, không in giá trị key. Terraform chỉ nhận ARN qua `AWS_LLM_SECRET_ARN`. Task definition tham chiếu ARN đó trong mục `secrets` (`valueFrom = "arn:aws:secretsmanager:ap-southeast-1:<account-id>:secret:day16/day16-2a202604002-tf/llm-api-key/deepseek-e1WOeN"`), nên ECS agent đọc key bằng execution role và inject vào container dưới tên biến `LLM_API_KEY` lúc khởi động. Giá trị key không xuất hiện trong Terraform state, Terraform variables hay task definition. Secret nằm ngoài Terraform nên `destroy-tf` không xóa nó, phải xóa riêng (xem phần dọn tài nguyên).
+- **Secret:** key LLM nằm trong `.env` trên máy học viên, không có trong image và không có trong Git. Học viên tự tạo secret `day16/day16-2a202604002-tf/llm-api-key/deepseek` trong AWS Secrets Manager bằng `./aws/lab.sh create-secret`. Lệnh này chỉ in ARN, không in giá trị key. Terraform chỉ nhận ARN qua `AWS_LLM_SECRET_ARN`. Task definition tham chiếu ARN đó trong mục `secrets` (`valueFrom = "arn:aws:secretsmanager:ap-southeast-1:278029335082:secret:day16/day16-2a202604002-tf/llm-api-key/deepseek-e1WOeN"`), nên ECS agent đọc key bằng execution role và inject vào container dưới tên biến `LLM_API_KEY` lúc khởi động. Giá trị key không xuất hiện trong Terraform state, Terraform variables hay task definition. Secret nằm ngoài Terraform nên `destroy-tf` không xóa nó, phải xóa riêng (xem phần dọn tài nguyên).
 - **Đường request:** máy học viên → public IPv4 của Fargate task, cổng TCP 8080 → container FastAPI. Security group chỉ cho vào TCP 8080 từ IPv4 `/32` của học viên, còn chiều ra chỉ mở HTTPS 443. Task nằm trong public subnet có route tới Internet Gateway và gọi `https://api.deepseek.com` để lấy phản hồi LLM. Log stdout/stderr đi qua driver `awslogs` vào CloudWatch.
 
 ## Dọn tài nguyên
@@ -63,13 +61,17 @@ Xóa secret tự tạo: `aws secretsmanager delete-secret --region "$AWS_REGION"
 
 ```json
 {
-    "ARN": "arn:aws:secretsmanager:ap-southeast-1:<account-id>:secret:day16/day16-2a202604002-tf/llm-api-key/deepseek-e1WOeN",
+    "ARN": "arn:aws:secretsmanager:ap-southeast-1:278029335082:secret:day16/day16-2a202604002-tf/llm-api-key/deepseek-e1WOeN",
     "Name": "day16/day16-2a202604002-tf/llm-api-key/deepseek",
     "DeletionDate": "2026-12-30T09:57:21.221000+00:00"
 }
 ```
 
+Xóa access key: sau khi dọn xong, vào IAM → Users → `AdminUser` → Security credentials, chọn access key đã dùng cho profile `day16-sandbox` → Deactivate → Delete. User không còn access key đang hoạt động.
+
 Kiểm tra sau khi dọn: ECS cluster `day16-2a202604002-tf` ở trạng thái `INACTIVE`, không còn task definition `ACTIVE`, VPC hay ECR repository của lab trong Region.
+
+Log đầy đủ của lượt chạy này nằm trong [`evidence/v2/`](evidence/v2/); log lượt chạy cũ `day16-lab-tf` nằm trong [`evidence/`](evidence/).
 
 ## Phần tự chọn hoặc lỗi còn gặp
 
